@@ -58,6 +58,9 @@ Subagents: `local_builder` (hidden — dispatched by `planner`, never user-facin
 | `research-report` | Condenses the deep-research results into a cited markdown report |
 | `technical-writer-helper` | Dual-layered critique co-pilot (tone/style + logic/structure) for technical reports, aligned to publisher templates (IEEE, ACM, ...) — never edits without permission |
 | `frontend-slides` | Generates zero-dependency, animation-rich HTML presentations (or converts PPTX) via visual style discovery |
+| `openscad` | Creates versioned OpenSCAD (`.scad`) models for 3D printing, renders previews, and iterates visually — entry point of the CAD pipeline |
+| `preview-scad` | Renders any `.scad` file to a PNG for visual inspection and self-correction |
+| `export-stl` | Converts a finalized `.scad` file to STL with geometry validation (non-manifold, self-intersection, degenerate faces) |
 
 ## Setup
 
