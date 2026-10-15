@@ -1,5 +1,5 @@
 ---
-description: Decompose the spec or conversation into tracer-bullet tickets with blocking edges and lane assignments (local/cloud)
+description: Decompose the spec or conversation into tracer-bullet tickets with blocking edges and lane assignments (local/heavy)
 agent: planner
 ---
 
@@ -16,9 +16,9 @@ Break into tickets: $ARGUMENTS (a spec path, or the current conversation if empt
    - **Wide refactors are the exception**: expand–contract. Add the new form beside the old, migrate call sites in batches (one ticket per batch, each blocked by the expand), then delete the old form in a contract ticket blocked by all batches.
 
 3. Assign each ticket a **Lane**:
-   - `local`: touches ≤ 2 files, clear input/output contract, boilerplate/tests/simple functions, verification command is obvious.
-   - `cloud`: cross-module refactors, concurrency, security-critical logic, ambiguous contracts, architectural decisions.
-   When unsure, assign `cloud` — escalation is cheaper than a failed local run.
+   - `local`: touches ≤ 2 files, clear input/output contract, boilerplate/tests/simple functions, verification command is obvious. Handled by the `local_builder` subagent.
+   - `heavy`: cross-module refactors, concurrency, security-critical logic, ambiguous contracts, architectural decisions. Handled by the `agy_build` tool (Antigravity); on failure or when privacy mode is ON, falls back to the `fallback_builder` subagent.
+   When unsure, assign `heavy` — a strong builder is cheaper than a failed local run.
 
 4. **Quiz the user**: present the breakdown as a numbered list (Title / Blocked by / What it delivers / Lane). Ask about granularity, blocking-edge correctness, merges/splits, and lane assignments. Iterate until approved.
 
@@ -31,7 +31,7 @@ Break into tickets: $ARGUMENTS (a spec path, or the current conversation if empt
 
 **Blocked by:** ticket numbers, or "None (can start immediately)".
 
-**Lane:** local | cloud
+**Lane:** local | heavy
 
 **Context Files:** existing repo files the implementer must read (pointers only, no prose duplicates).
 
