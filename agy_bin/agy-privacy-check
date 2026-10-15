@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# agy-privacy-check — centralized, fail-closed privacy resolver for Antigravity orchestration.
+#
+# Contract:
+#   exit 0  => Privacy OFF  (agy allowed)
+#   exit 77 => Privacy ON   (agy blocked)
+#   any other non-zero (incl. missing deps / errors) => callers treat as BLOCKED (fail-closed)
+#
+# Privacy is ON if ANY of:
+#   - launch-time OPENCODE_PRIVACY is set to a truthy value
+#   - $HOME/.config/opencode/.privacy exists
+#   - <repo_root>/.privacy exists        (repo_root = git top-level, else $PWD)
+#
+# Existence of a marker file is sufficient (no content parsing).
+
+set -u
+
+# 1. Launch-time environment override.
+case "${OPENCODE_PRIVACY:-}" in
+  ""|0|false|FALSE|off|OFF) : ;;
+  *) exit 77 ;;
+esac
+
+# 2. Global marker.
+if [ -e "${HOME}/.config/opencode/.privacy" ]; then
+  exit 77
+fi
+
+# 3. Per-repo marker.
+repo_root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+if [ -e "${repo_root}/.privacy" ]; then
+  exit 77
+fi
+
+exit 0

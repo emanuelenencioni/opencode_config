@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# git (PATH shim) — BEST-EFFORT read-only git guard for agy.
+#
+# agy runs with --dangerously-skip-permissions and is known to auto-commit. This shim
+# blocks the common mutating subcommands so agy leaves edits uncommitted in the working
+# tree (the user owns git).
+#
+# HONESTY NOTE: this is a speed bump, NOT a sandbox. It is bypassable via /usr/bin/git,
+# `command git`, `env git`, `python -c ...`, git aliases, etc. The opencode
+# permission.bash rules are the other half of the guard.
+
+set -u
+
+# Resolve the real git: the first `git` on PATH that is NOT inside ~/.local/agy-guard/.
+REAL_GIT=""
+IFS=':' read -r -a _dirs <<< "$PATH"
+for d in "${_dirs[@]}"; do
+  case "$d" in
+    */agy-guard/bin) continue ;;
+  esac
+  if [ -x "$d/git" ]; then REAL_GIT="$d/git"; break; fi
+done
+[ -n "$REAL_GIT" ] || REAL_GIT="git"
+
+# Find the subcommand, skipping leading global options and their arguments.
+sub=""
+skip_next=0
+for a in "$@"; do
+  if [ "$skip_next" = 1 ]; then skip_next=0; continue; fi
+  case "$a" in
+    -C|-c|--git-dir|--work-tree|--namespace|--exec-path|--config-env) skip_next=1; continue ;;
+    --git-dir=*|--work-tree=*|--namespace=*|--exec-path=*|-C*) continue ;;
+    --) continue ;;
+    -*) continue ;;
+    *) sub="$a"; break ;;
+  esac
+done
+
+block() {
+  echo "Git mutations are disabled. Leave all edits uncommitted in the working tree; the user manages Git." >&2
+  exit 1
+}
+
+case "$sub" in
+  # Read-only subcommands (allow, pass through).
+  status|diff|log|show|ls-files|rev-parse|grep|blame|shortlog|describe|version|help|\
+  cat-file|symbolic-ref|for-each-ref|name-rev|count-objects|whatchanged|merge-base|\
+  ls-tree|ls-remote|verify-commit|verify-tag|var|rev-list|check-ref-format|show-ref)
+    exec "$REAL_GIT" "$@" ;;
+
+  # git config: allow read-only reads, block writes.
+  config)
+    for a in "$@"; do
+      case "$a" in
+        --get|--get-all|--get-regexp|--get-urlmatch|--get-color|--get-colorbool|--list|-l)
+          exec "$REAL_GIT" "$@" ;;
+      esac
+    done
+    block ;;
+
+  # No subcommand (e.g. bare `git`, `git --version` handled by the -*) — pass through.
+  "")
+    exec "$REAL_GIT" "$@" ;;
+
+  # Everything else (mutations) is blocked.
+  *)
+    block ;;
+esac

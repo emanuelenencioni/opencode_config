@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# agy (PATH shim) — fail-closed privacy guard in front of the real Antigravity binary.
+# Placed at ~/.local/agy-guard/bin/agy, which is prepended to PATH ahead of ~/.local/bin.
+# Self-updates of the real binary (~/.local/bin/agy) therefore never clobber this shim.
+
+set -u
+
+CHECK="${HOME}/.local/bin/agy-privacy-check"
+REAL="${HOME}/.local/bin/agy"
+
+if ! "${CHECK}"; then
+  echo "Privacy mode ON (or check failed) — Antigravity disabled" >&2
+  exit 77
+fi
+
+exec "${REAL}" "$@"
