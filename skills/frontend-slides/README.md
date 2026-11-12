@@ -57,11 +57,11 @@ The skill uses OpenCode's native tools throughout the workflow:
 
 | Phase | OpenCode Tool Used |
 |-------|-------------------|
-| Style preview generation | `bash` with `open`/`xdg-open`/`start` to auto-open HTML previews |
+| Style preview generation | `shell` with `open`/`xdg-open`/`start` to auto-open HTML previews |
 | Image evaluation | `view` tool for rendering images inline |
 | Preview storage | `.opencode/slide-previews/` working directory |
-| PPT extraction | `bash` to run `python scripts/extract-pptx.py` |
-| Presentation delivery | `bash` opener + cleanup of `.opencode/slide-previews/` |
+| PPT extraction | `shell` to run `python scripts/extract-pptx.py` |
+| Presentation delivery | `shell` opener + cleanup of `.opencode/slide-previews/` |
 
 ### Directory Structure
 

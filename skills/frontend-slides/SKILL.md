@@ -156,7 +156,7 @@ Based on mood, generate 3 distinct single-slide HTML previews showing typography
 
 Save previews to `.opencode/slide-previews/` (style-a.html, style-b.html, style-c.html). Each should be self-contained, ~50-100 lines, showing one animated title slide.
 
-Open each preview automatically for the user using the `bash` tool with the OS-appropriate opener (`open` on macOS, `xdg-open` on Linux, `start` on Windows).
+Open each preview automatically for the user using the `shell` tool with the OS-appropriate opener (`open` on macOS, `xdg-open` on Linux, `start` on Windows).
 
 ### Step 2.3: User Picks
 
@@ -201,7 +201,7 @@ When converting PowerPoint files:
 ## Phase 5: Delivery
 
 1. **Clean up** — Delete `.opencode/slide-previews/` if it exists
-2. **Open** — Use the `bash` tool with the OS-appropriate opener (`open` on macOS, `xdg-open` on Linux, `start` on Windows) to launch the HTML file
+2. **Open** — Use the `shell` tool with the OS-appropriate opener (`open` on macOS, `xdg-open` on Linux, `start` on Windows) to launch the HTML file
 3. **Summarize** — Tell the user:
    - File location, style name, slide count
    - Navigation: Arrow keys, Space, scroll/swipe, click nav dots

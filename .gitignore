@@ -5,3 +5,8 @@ package-lock.json
 *.log
 MATLAB/
 opencode_dual_engine_skills_spec.md
+
+# Local OpenCode state and secrets — never commit
+service.json
+cli.json
+opencode.json.bak-*

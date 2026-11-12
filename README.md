@@ -5,12 +5,11 @@ Personal [OpenCode](https://opencode.ai) configuration: agents, commands, and sk
 ## Layout
 
 ```
-opencode.json                       provider + agent definitions
+opencode.json                       providers + agent definitions (native OpenCode 2 shape)
 agents/                             custom markdown agents
 commands/                           slash commands (workflow entry points)
 skills/                             reusable agent skills (model-invoked)
-tools/                              custom tools (agy_build, agy_review)
-plugins/                            privacy-guard.ts (fail-closed Antigravity block)
+plugins/antigravity/                agy_build + agy_review tools and the privacy guard (OpenCode 2 plugin)
 agy_bin/                            Antigravity guard scripts + install.sh (source of truth)
 ```
 
@@ -20,7 +19,7 @@ The `planner` orchestrates and **never writes code**. For each ready ticket it d
 
 - **`local_builder`** (hidden subagent, local model) — `Lane: local` tickets.
 - **`agy_build`** (custom tool that laucnh Antigravity) — `Lane: heavy` tickets, and escalations when a local ticket fails or loops.
-- **`fallback_builder`** (hidden subagent, ZDR-pinned frontier model) — used only when privacy mode is ON, or `agy` fails or hits quota.
+- **`fallback_builder`** (hidden subagent, same Go model) — used only when privacy mode is ON, or `agy` fails or hits quota.
 
 Invariants:
 
@@ -52,7 +51,7 @@ Primary agents:
 | `planner` | Lead Architect for the workflow — grills, specs, tickets, orchestration, review |
 | `deep-researcher` | Deep research orchestrator: two-phase workflow (approved outline → sub-agent scraping → verified matrix → `report.md` with cited sources) |
 
-Subagents: `local_builder` and `fallback_builder` (both hidden — dispatched by `planner`, never user-facing), plus OpenCode's built-in `general`, `explore`, `scout`.
+Subagents: `local_builder` and `fallback_builder` (both hidden — dispatched by `planner`, never user-facing), plus OpenCode's built-in `general` and `explore`.
 
 ## Heavy lane (Antigravity)
 
@@ -64,10 +63,11 @@ The heavy lane delegates `Lane: heavy` tickets to Google's Antigravity CLI, driv
 Safety properties:
 
 - The wrapper runs the ticket's **verification command itself** and reports ground truth — it never trusts `agy`'s self-reported success. 
-- **Read-only Git**: the wrapper uses git as a sensor only. A `git` shim blocks mutating subcommands for `agy`, and the agents' bash permissions allow only read-only git commands.
+- **Read-only Git**: the wrapper uses git as a sensor only. A `git` shim blocks mutating subcommands for `agy`, and the agents' shell permissions allow only read-only git commands.
 - Pre/post snapshots live under `~/.local/state/agy-logs/` — never inside the repo.
-- **Privacy toggle**: if `<repo>/.privacy` or `~/.config/opencode/.privacy` exists, or `OPENCODE_PRIVACY` is set, every `agy` surface is blocked at three layers (PATH shim, wrapper, `opencode` plugin) and work is routed to `fallback_builder`.
+- **Privacy toggle**: if `<repo>/.privacy` or `~/.config/opencode/.privacy` exists, or `OPENCODE_PRIVACY` is set, every `agy` surface is blocked at three layers (PATH shim, wrapper, OpenCode plugin hook) and work is routed to `fallback_builder`.
 - Guard scripts: `~/.local/agy-guard/bin/agy` (privacy shim), `~/.local/agy-guard/bin/git` (read-only git shim), `~/.local/bin/agy-privacy-check` (resolver), `~/.local/bin/agy-run.sh` (wrapper). The repo copy under `agy_bin/` is the source of truth.
+- **Privacy / ZDR**: the standard lane runs on **OpenCode Go**, whose retention and training policy is configured once per workspace in the Console under **Settings › Privacy** (there is no per-request ZDR switch). If a repo is routed to OpenRouter instead, `/dual-setup` can pin that project by writing `.opencode/opencode.json` with `providers.openrouter.body.provider = { zdr: true, data_collection: "deny" }`, merged into every OpenRouter request for that repo only. It is deliberately not global: OpenRouter treats request-level ZDR as an OR with the account setting, so a global pin could never be relaxed per project.
 
 ## Skills
 
@@ -90,9 +90,11 @@ Safety properties:
 
 ## Setup
 
+Requires **OpenCode 2** (`opencode --version` → `2.x`). Plugins use the V2 `Plugin.define` API; the V1 `@opencode-ai/plugin` SDK is no longer used and `@opencode/plugin` is provided by the runtime, so this directory needs no `node_modules`.
+
 1. Install [opencode](https://opencode.ai), then copy this directory to `~/.config/opencode/`.
-2. **Local model**: set the `LOCAL_MODEL_SERVER` environment variable to your llama.cpp OpenAI-compatible endpoint (e.g. `http://localhost:8080/v1`) — see the `provider.llamacpp` block in `opencode.json`.
-3. **Frontier model**: authenticate OpenRouter via `opencode auth login` (any frontier model works; the planner's model is one line in `opencode.json`).
+2. **Local model**: point `providers.llamacpp.settings.baseURL` at your llama.cpp OpenAI-compatible endpoint (currently `http://turing:8080/v1`).
+3. **Frontier model**: connect **OpenCode Go** via `/connect` and select a Go model — the planner's model is one line in `opencode.json` (`opencode-go/deepseek-v4.1-flash`). Any other provider works too; keep the model reference in sync in the root `model`, `planner`, and `fallback_builder` entries.
 4. **Antigravity**: install and authenticate the `agy` CLI once (interactive `agy` sign-in). Then install the guard scripts as symlinks from this repo:
    ```
    ~/.config/opencode/agy_bin/install.sh

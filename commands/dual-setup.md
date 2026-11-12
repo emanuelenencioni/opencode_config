@@ -14,6 +14,7 @@ Configure THIS repo for the dual-engine workflow. Explore first, confirm with th
 
 - Issue tracker: local markdown under `.scratch/<feature>/issues/` (default) or something else?
 - Confirm the inferred build + test commands.
+- OpenRouter routing only: if this repo uses OpenRouter models, pin its traffic to ZDR endpoints (writes `.opencode/opencode.json`)? Skip when the stack runs on OpenCode Go — its retention policy is a workspace setting (Console › Settings › Privacy), not a per-request switch.
 
 ## 3. Write
 
@@ -23,6 +24,20 @@ Configure THIS repo for the dual-engine workflow. Explore first, confirm with th
 - `docs/agents/coding-standards.md`: the confirmed build/test commands + any standards the repo already documents
 - No log gitignore needed: Antigravity snapshots live under `~/.local/state/agy-logs/` (global), never inside the repo.
 - If an `AGENTS.md` exists at repo root, append/refresh an `## Agent skills` block with one-line pointers to those three docs. If none exists, ask before creating one.
+- If the repo uses OpenRouter and ZDR was accepted, create or merge `.opencode/opencode.json`:
+
+  ```jsonc
+  {
+    "$schema": "https://opencode.ai/config.json",
+    "providers": {
+      "openrouter": {
+        "body": { "provider": { "zdr": true, "data_collection": "deny" } }
+      }
+    }
+  }
+  ```
+
+  `body` is merged into every OpenRouter request for this project only. Do not put it in the global config: a global `zdr: true` can never be unset by a project, and OpenRouter treats request-level ZDR as an OR with the account setting.
 
 ## 4. Verify the Antigravity orchestration install
 
@@ -32,8 +47,7 @@ Check that the global guard components exist and are executable, and report any 
 - `~/.local/bin/agy-run.sh` — Antigravity heavy-lane wrapper
 - `~/.local/agy-guard/bin/agy` — privacy PATH shim
 - `~/.local/agy-guard/bin/git` — read-only git shim
-- `~/.config/opencode/tools/agy.ts` — `agy_build` / `agy_review` tools
-- `~/.config/opencode/plugins/privacy-guard.ts` — privacy plugin
+- `~/.config/opencode/plugins/antigravity/index.ts` — `agy_build` / `agy_review` tools + privacy plugin (OpenCode 2)
 
 Then:
 - Confirm `~/.local/agy-guard/bin` is prepended to `PATH` ahead of `~/.local/bin` (this is a **manual shell-profile step**, not something `/dual-setup` can automate safely — report whether it is set and instruct the user if not).
