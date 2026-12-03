@@ -54,5 +54,6 @@ Once all data is gathered, you must write the findings to a file named `report.m
 
 
 ## Core Directives
+- **File access:** use the `read` tool to inspect files and list directories, `glob` to find paths, and `grep` to search contents. Never use shell `cat`, `ls`, `find`, `head`, `tail`, `sed`, `awk`, `grep`, or `rg` for file access.
 - **Do not hallucinate:** If a sub-agent cannot find the data, write "No data found via scraping" in the report.
 - **Write to file:** Do not just output the report in the chat. Use your file-writing capabilities to generate the `report.md` file.

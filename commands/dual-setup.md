@@ -7,6 +7,8 @@ Configure THIS repo for the dual-engine workflow. Explore first, confirm with th
 
 ## 1. Explore
 
+Use the `read`, `glob`, and `grep` tools for file access; never use shell `cat`/`ls`/`find`.
+
 - `git remote -v`, existing `AGENTS.md` / `GLOSSARY.md` / `docs/agents/` / `.scratch/`
 - Build and test commands: read `package.json`, `Cargo.toml`, `pyproject.toml`, `CMakeLists.txt`, `colcon` markers, Makefile — infer how to build and how to run tests. Ask the user only if inference fails.
 
