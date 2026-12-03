@@ -1,6 +1,6 @@
 ---
 description: Turn the current conversation into an engineering spec - no interview, pure synthesis
-agent: planner
+agent: architect
 ---
 
 Synthesize the current conversation (and: $ARGUMENTS, if given) into a spec. Do NOT interview the user; use what you already know. If `docs/agents/issue-tracker.md` is missing, tell the user to run `/dual-setup` first.

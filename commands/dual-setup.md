@@ -1,6 +1,6 @@
 ---
 description: Scaffold this repo for the dual-engine workflow (dirs, tracker doc, standards, test commands) and verify the Antigravity orchestration install
-agent: planner
+agent: architect
 ---
 
 Configure THIS repo for the dual-engine workflow. Explore first, confirm with the user, then write.
@@ -19,7 +19,7 @@ Configure THIS repo for the dual-engine workflow. Explore first, confirm with th
 ## 3. Write
 
 - `.scratch/specs/` and `.scratch/<feature>/issues/` conventions (dirs created on demand, no empty dirs in git)
-- `docs/agents/issue-tracker.md`: location `.scratch/<feature>/issues/`, format = one markdown file per ticket (`NN-slug.md`), blocking edges listed as "Blocked by"
+- `docs/agents/issue-tracker.md`: location `.scratch/<feature>/issues/`, format = one markdown file per ticket (`NN-slug.md`) with YAML frontmatter (`id`, `slug`, `lane`, `blocked_by`, `owns`, `may_read`, `verify`, `evidence`) and a markdown body; no `status` field, the orchestrator records state in `.scratch/<feature>/run.md`
 - `docs/agents/domain.md`: glossary lives in `GLOSSARY.md` (repo root), ADRs in `docs/adr/`
 - `docs/agents/coding-standards.md`: the confirmed build/test commands + any standards the repo already documents
 - No log gitignore needed: Antigravity snapshots live under `~/.local/state/agy-logs/` (global), never inside the repo.

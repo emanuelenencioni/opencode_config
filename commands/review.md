@@ -1,6 +1,6 @@
 ---
 description: Two-axis code review (Standards + Spec) of the diff since a fixed point, plus full test suite and an optional read-only Antigravity second opinion
-agent: planner
+agent: architect
 ---
 
 Review the changes since: $ARGUMENTS (a commit SHA, branch, tag, or `main` — if empty, ask for the fixed point).

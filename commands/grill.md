@@ -1,6 +1,6 @@
 ---
 description: Relentlessly interview the user about a plan until every branch of the design tree is resolved, building the domain model as you go
-agent: planner
+agent: architect
 ---
 
 Run a grilling session on: $ARGUMENTS

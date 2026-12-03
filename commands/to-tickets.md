@@ -1,6 +1,6 @@
 ---
-description: Decompose the spec or conversation into tracer-bullet tickets with blocking edges and lane assignments (local/heavy)
-agent: planner
+description: Decompose the spec or conversation into tracer-bullet tickets with blocking edges, lanes, and machine-checkable contracts
+agent: architect
 ---
 
 Break into tickets: $ARGUMENTS (a spec path, or the current conversation if empty). If `docs/agents/issue-tracker.md` is missing, tell the user to run `/dual-setup` first.
@@ -16,31 +16,57 @@ Break into tickets: $ARGUMENTS (a spec path, or the current conversation if empt
    - **Wide refactors are the exception**: expand–contract. Add the new form beside the old, migrate call sites in batches (one ticket per batch, each blocked by the expand), then delete the old form in a contract ticket blocked by all batches.
 
 3. Assign each ticket a **Lane**:
-   - `local`: touches ≤ 2 files, clear input/output contract, boilerplate/tests/simple functions, verification command is obvious. Handled by the `local_builder` subagent.
-   - `heavy`: cross-module refactors, concurrency, security-critical logic, ambiguous contracts, architectural decisions. Handled by the `agy_build` tool (Antigravity); on failure or when privacy mode is ON, falls back to the `fallback_builder` subagent.
+   - `local`: touches at most 2 files, clear input/output contract, boilerplate/tests/simple functions, verification command is obvious. Handled by `local_builder`.
+   - `heavy`: cross-module refactors, concurrency, security-critical logic, ambiguous contracts, architectural decisions. Handled by `agy_build`; on failure or privacy mode, falls back to `fallback_builder`.
    When unsure, assign `heavy` — a strong builder is cheaper than a failed local run.
 
 4. **Quiz the user**: present the breakdown as a numbered list (Title / Blocked by / What it delivers / Lane). Ask about granularity, blocking-edge correctness, merges/splits, and lane assignments. Iterate until approved.
 
-5. Publish: one file per ticket under `.scratch/<feature-slug>/issues/NN-slug.md`, numbered in dependency order (blockers first):
+5. Publish: one file per ticket under `.scratch/<feature-slug>/issues/NN-slug.md`, numbered in dependency order (blockers first), with YAML frontmatter:
 
-```
-# NN: <title>
+```markdown
+---
+id: "03"
+slug: parse-record
+lane: local
+blocked_by: ["01", "02"]
+owns:
+  - src/rtk/parse.py
+  - tests/test_parse.py
+may_read:
+  - src/rtk/model.py
+verify: "pytest tests/test_parse.py -q"
+evidence: "3 passed"
+---
 
-**What to build:** end-to-end behavior from the user's perspective, not a layer list.
+# 03: Parse the record
 
-**Blocked by:** ticket numbers, or "None (can start immediately)".
+## What to build
 
-**Lane:** local | heavy
+End-to-end behavior from the user's perspective, not a layer list.
 
-**Context Files:** existing repo files the implementer must read (pointers only, no prose duplicates).
+## Contract
 
-**Verification Command:** exact bash command proving the slice works.
+The exact interface, type, schema, or decision the implementer cannot infer.
 
-**Status:** ready-for-agent
+## Acceptance
 
 - [ ] Acceptance criterion 1
 - [ ] Acceptance criterion 2
+
+## Do not
+
+- Touch files outside `owns`
+- Change public APIs
 ```
 
-No file paths or code snippets in prose (paths allowed only under Context Files and Verification Command). Report the ticket directory and suggest `/implement`.
+Rules:
+
+- `owns` is exhaustive: every file the builder may modify.
+- `may_read` is pointers only, no prose duplicates.
+- `verify` is one exact bash command proving the slice works.
+- `evidence` is what a passing run looks like.
+- No `status` field. Tickets are immutable once published; the orchestrator records state in `.scratch/<feature-slug>/run.md`. If the design changes after publishing, add a new ticket instead of editing the old one.
+- No file paths in prose; paths belong in `owns`/`may_read`, commands in `verify`. The `Contract` section may contain one signature, schema, or type shape that the implementer cannot infer.
+
+Report the ticket directory and suggest `/implement` in a fresh session.

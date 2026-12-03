@@ -1,57 +1,63 @@
 ---
-description: Orchestrate implementation across lanes - planner routes each ready ticket to local_builder, agy_build (Antigravity), or fallback_builder, one at a time; never commits
-agent: planner
+description: Execute the published ticket DAG - one builder at a time, verify every result, audit scope, record run.md; never designs and never commits
+agent: orchestrator
 ---
 
-Implement the tickets in: $ARGUMENTS (a spec path, a ticket directory like `.scratch/<feature>/issues/`, or the newest `.scratch/*/issues/` if empty). If `docs/agents/issue-tracker.md` is missing, tell the user to run `/dual-setup` first.
+Implement the tickets in: $ARGUMENTS (a ticket directory like `.scratch/<feature>/issues/`, or the newest `.scratch/*/issues/` if empty).
 
-## Setup
+This command is meant for a **fresh session**. If the conversation already contains the planning discussion, stop and ask the user to run `/implement` in a new session.
 
-1. Read all tickets; build the dependency graph. Load the `tdd` skill only if you need it to write tickets or specs — you never implement source yourself.
-2. Verify the repo is on the intended branch. Record each ticket's lane.
-3. Confirm the invariant: **you never run git mutations.** The USER owns commits, branches, and pushes. You use git read-only (`status`, `diff`, `log`, `show`, `ls-files`, `rev-parse`).
+## Preflight
 
-## Work the frontier, strictly sequentially
+1. Read every ticket in the directory. Each ticket must have YAML frontmatter with `id`, `slug`, `lane`, `blocked_by`, `owns`, `may_read`, `verify`, `evidence`. If any field is missing, stop and report it to the architect.
+2. Build the dependency graph. Stop on a cycle or a reference to a missing ticket.
+3. Read `.scratch/<feature>/run.md` if it exists. A ticket is ready when the latest run.md row for every blocker is PASS.
+4. For each ready ticket, run `git status --porcelain -- <owns>`. If an owned file is dirty, ask the user whether to proceed or skip.
+5. Before dispatch, record the full output of `git status --porcelain`. After the build, diff against that snapshot so pre-existing changes are not attributed to the ticket.
+6. Never fill a gap in a ticket, never change an acceptance criterion, never invent a new slice.
 
-A ticket is **ready** when all its blockers are done. Pick exactly ONE ready ticket at a time. **Never dispatch more than one builder per turn** — `local_builder`, `agy_build`, and `fallback_builder` never run concurrently.
+## Work the frontier, one ticket at a time
 
-### Local lane (`Lane: local`)
+Pick exactly ONE ready ticket. Never dispatch more than one builder. Subagents run in the background; after dispatching one, end your turn and resume when its report arrives.
 
-Before dispatching:
-- Run `git status --porcelain -- <target files>` and record CLEAN / DIRTY per file.
-- If a target file is DIRTY, ask the user whether to proceed or skip.
+### Local lane (`lane: local`)
 
-Dispatch the `local_builder` subagent with a SPARSE brief (context pointers, not duplicated prose): ticket path, target + context files, verification command, "Report PASS or FAIL with a one-line reason."
+Dispatch `local_builder` with a sparse brief: ticket path, `owns`, `may_read`, `verify`, and the required RESULT format. Do not paraphrase the ticket.
 
-After it returns:
-- **PASS** → mark ticket done; move to the next frontier ticket.
-- **FAIL** (ONE attempt only, never a retry loop) → **escalate to the heavy lane**: call `agy_build` with the ticket spec plus the local error output and the current `git status --porcelain` as escalation context. Leave the builder's partial changes in place (no git revert — you cannot run git mutations).
+On RESULT: FAIL, escalate the same ticket to `agy_build` with the local error as context. Never retry local.
 
-### Heavy lane (`Lane: heavy`)
+### Heavy lane (`lane: heavy`)
 
-Call the `agy_build` tool:
-- `ticket_id`: the ticket number/slug.
-- `prompt`: the full ticket spec, acceptance criteria, target files, and (on escalation) the prior error summary.
-- `target_files`: the ticket's target files.
-- `verify_cmd`: the ticket's Verification Command (exact).
-- `effort`: `high`.
+Call `agy_build` with `ticket_id`, the full ticket, `target_files` = `owns`, `verify_cmd` = `verify`, `effort` = `high`.
 
-Handle the returned JSON:
-- `status: "PRIVACY_BLOCKED"` → route the ticket to `fallback_builder`.
-- `status: "AGY_ERROR"` (or an agy quota/network failure) → route to `fallback_builder`.
-- `status: "OK"` + `test_status: "PASS"` → mark done. Inspect `changed_files`; if `out_of_scope_files` is non-empty, review those files before accepting.
-- `test_status: "FAIL"` → allow **one** re-call of `agy_build` with the failure `test_output_tail` added to the prompt. If it still fails → route to `fallback_builder`.
+- `PRIVACY_BLOCKED` or `AGY_ERROR` → route to `fallback_builder`.
+- `test_status: FAIL` → one re-call with `test_output_tail`; still failing → `fallback_builder`.
+- `test_status: PASS` → inspect `changed_files` and `out_of_scope_files`.
 
-Never edit source files yourself — `permission.edit` is locked to specs, tickets, and docs.
+### Fallback lane
 
-### Fallback lane (`fallback_builder`)
+Only for privacy mode or `agy` failure/quota. Dispatch `fallback_builder` with the ticket and the reason. Same PASS/FAIL handling.
 
-Used **only** when privacy mode is ON or Antigravity is unavailable/failing. Dispatch the `fallback_builder` subagent with the ticket spec and the reason (privacy / agy failure / quota). Same PASS/FAIL handling; it reports the changed files.
+## Verify the result yourself
+
+After every local or fallback return, and after every heavy build:
+
+1. Run the ticket's `verify` command. Exit code 0 is PASS; anything else is FAIL, even if the builder reported PASS.
+2. Run `git status --porcelain` and diff against the pre-dispatch snapshot. If a newly changed file is not in `owns`, do not accept the ticket: record it as out-of-scope, leave the changes in place, and stop for user review.
+3. Append one row per attempt to `.scratch/<feature>/run.md`, creating the file with a header if needed:
+
+```
+| ticket | lane | result | verify | files | out-of-scope | note |
+|---|---|---|---|---|---|---|
+| 03 | local | PASS | exit=0 | src/a.py, tests/test_a.py | none | - |
+```
+
+Never edit a ticket.
+
+## Stop conditions
+
+Stop and report to the architect when: a contract field is missing, the DAG is cyclic, a change is out of scope, the same failure repeats, verify still fails after escalation, or a decision is not answered by the tickets. Do not improvise.
 
 ## Close out
 
-When every ticket is done (including escalations and fallbacks):
-1. Load the `code-review` skill against the base branch as the fixed point.
-2. Optionally call `agy_review` (read-only, `--mode plan`) for a second opinion on the diff/spec — skip it if privacy is ON or agy is unavailable; never block on it.
-3. Present to the user: per-ticket status table (done / escalated / fell back / failed) and the review findings summary.
-4. **Do not run any git mutation.** Leave all changes uncommitted and tell the user which files to review and commit. Only the user commits, branches, and pushes.
+Report a table with ticket, lane, attempts, verify exit, changed files, and out-of-scope files. List exactly which files the user should review and commit. Do not run any git mutation. Tell the user to run `/review` in a fresh session.

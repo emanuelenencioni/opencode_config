@@ -1,6 +1,6 @@
 # opencode-config
 
-Personal [OpenCode](https://opencode.ai) configuration: agents, commands, and skills implementing a **planner-orchestrated, three-lane build workflow** (frontier planner → local builder / Antigravity heavy builder / fallback), with **user-owned Git** and a fail-closed **privacy toggle**. Inspired by some of [mattpocock/skills](https://github.com/mattpocock/skills).
+Personal [OpenCode](https://opencode.ai) configuration: agents, commands, and skills implementing an **architect + orchestrator, three-lane build workflow** (frontier architect → local builder / Antigravity heavy builder / fallback), with **user-owned Git** and a fail-closed **privacy toggle**. Inspired by some of [mattpocock/skills](https://github.com/mattpocock/skills).
 
 ## Layout
 
@@ -15,18 +15,46 @@ agy_bin/                            Antigravity guard scripts + install.sh (sour
 
 ## Workflow (three lanes)
 
-The `planner` orchestrates and **never writes code**. For each ready ticket it dispatches exactly **one builder at a time** :
+The `architect` designs and the `orchestrator` executes. They are separate agents on purpose: design needs judgment, dispatch is mechanical.
 
+- **`architect`** — grills, writes the spec, decomposes it into immutable tickets with machine-checkable contracts, and reviews the result. Never writes code, never dispatches builders.
+- **`orchestrator`** — `/implement` only. Reads the ticket DAG, dispatches one builder at a time, runs every `verify` command itself, audits changed files against `owns`, escalates, and appends to `run.md`. No design authority.
 - **`local_builder`** (hidden subagent, local model) — `Lane: local` tickets.
-- **`agy_build`** (custom tool that laucnh Antigravity) — `Lane: heavy` tickets, and escalations when a local ticket fails or loops.
+- **`agy_build`** (custom tool that launches Antigravity) — `Lane: heavy` tickets, and escalations when a local ticket fails or loops.
 - **`fallback_builder`** (hidden subagent, same Go model) — used only when privacy mode is ON, or `agy` fails or hits quota.
 
 Invariants:
 
-- The planner **never writes code**.
-- **Sequential**: one builder call at a time, I will implement parallel agent workflow soon.
+- The architect **never writes code**; the orchestrator **never decides what to build**.
+- **Tickets are immutable once published.** The only status record is `.scratch/<feature>/run.md`, owned by the orchestrator.
+- **Verification is ground truth.** The orchestrator re-runs every verification command; a builder's PASS is not accepted on faith.
+- **Sequential**: one builder call at a time (parallel disjoint tickets are a later step).
 - **User owns Git**: agents use git read-only and never commit, branch, or push.
-- **privacy toggle** blocks all `agy` and routes work to `fallback_builder`.
+- **Privacy toggle** blocks all `agy` and routes work to `fallback_builder`.
+- Run `/implement` in a **fresh session** so the orchestrator does not inherit the planning conversation.
+
+## Ticket contract
+
+One Markdown file per ticket under `.scratch/<feature>/issues/NN-slug.md`:
+
+```markdown
+---
+id: "03"
+slug: parse-record
+lane: local          # local | heavy
+blocked_by: ["01"]
+owns: [src/a.py, tests/test_a.py]
+may_read: [src/model.py]
+verify: "pytest tests/test_a.py -q"
+evidence: "3 passed"
+---
+```
+
+The body adds What to build / Contract / Acceptance / Do not. There is no `status` field: the orchestrator appends one row per attempt to `.scratch/<feature>/run.md`:
+
+```
+| 03 | local | PASS | exit=0 | src/a.py, tests/test_a.py | none | - |
+```
 
 Slash commands (run in any repo):
 
@@ -35,8 +63,8 @@ Slash commands (run in any repo):
 | `/dual-setup` | (TODO rename this) Scaffold the repo (ticket dirs, domain docs, build/test commands) and verify the Antigravity install |
 | `/grill` | Socratic interview that also builds the project domain model |
 | `/to-spec` | Turn the conversation into an engineering spec (seam analysis first) |
-| `/to-tickets` | Decompose the spec into vertical-slice tickets with blocking edges and `Lane: local\|heavy` |
-| `/implement` | Work the ticket frontier via `local_builder` / `agy_build` / `fallback_builder`
+| `/to-tickets` | Decompose the spec into vertical-slice tickets with a machine-checkable contract and `Lane: local\|heavy` |
+| `/implement` | Orchestrator: work the ticket DAG via `local_builder` / `agy_build` / `fallback_builder`, verify every result, record `run.md` |
 | `/review` | Two-axis code review (Standards + Spec) as parallel subagents, plus the full test suite and an optional read-only Antigravity second opinion |
 
 Supporting skills: `grilling`, `domain-modeling`, `tdd`, `code-review` (look at them if you feel curios).
@@ -48,10 +76,13 @@ Primary agents:
 | Agent | Purpose |
 |---|---|
 | `build` | Default daily driver — full tool access |
-| `planner` | Lead Architect for the workflow — grills, specs, tickets, orchestration, review |
+| `architect` | Lead Architect — grills, specs, tickets, review; never implements or dispatches |
+| `orchestrator` | Implementation driver — dispatches builders, verifies results, audits scope, records `run.md`; no design authority |
 | `deep-researcher` | Deep research orchestrator: two-phase workflow (approved outline → sub-agent scraping → verified matrix → `report.md` with cited sources) |
 
-Subagents: `local_builder` and `fallback_builder` (both hidden — dispatched by `planner`, never user-facing), plus OpenCode's built-in `general` and `explore`.
+Each workflow agent is a Markdown file in `agents/` — YAML frontmatter holds the config, the body is the system prompt. `build` stays a one-line model overlay in `opencode.json` so the built-in prompt and permissions are untouched.
+
+Subagents: `local_builder` and `fallback_builder` (both hidden — dispatched by `orchestrator`, never user-facing), plus OpenCode's built-in `general` and `explore`.
 
 ## Heavy lane (Antigravity)
 
@@ -94,7 +125,7 @@ Requires **OpenCode 2** (`opencode --version` → `2.x`). Plugins use the V2 `Pl
 
 1. Install [opencode](https://opencode.ai), then copy this directory to `~/.config/opencode/`.
 2. **Local model**: point `providers.llamacpp.settings.baseURL` at your llama.cpp OpenAI-compatible endpoint (currently `http://turing:8080/v1`).
-3. **Frontier model**: connect **OpenCode Go** via `/connect` and select a Go model — the planner's model is one line in `opencode.json` (`opencode-go/deepseek-v4.1-flash`). Any other provider works too; keep the model reference in sync in the root `model`, `planner`, and `fallback_builder` entries.
+3. **Frontier model**: connect **OpenCode Go** via `/connect` and select a Go model — the architect's and orchestrator's model is one line each in `agents/architect.md` and `agents/orchestrator.md` (`opencode-go/deepseek-v4.1-flash`). Any other provider works too; keep the model reference in sync in the root `model` (`opencode.json`), `agents/architect.md`, `agents/orchestrator.md`, and `agents/fallback_builder.md`.
 4. **Antigravity**: install and authenticate the `agy` CLI once (interactive `agy` sign-in). Then install the guard scripts as symlinks from this repo:
    ```
    ~/.config/opencode/agy_bin/install.sh
